@@ -94,6 +94,7 @@ def busca_hibrida(grafo: Grafo, limite_custo: float) -> Tuple[Optional[List[str]
     
     estados_bfs = [] # Lista de (estado, custo, caminho)
     visitados_bfs = set() 
+    visitados_bfs.add(estado_inicial)
     
     nos_expandidos = 0
     
@@ -139,16 +140,22 @@ def busca_hibrida(grafo: Grafo, limite_custo: float) -> Tuple[Optional[List[str]
     melhor_solucao = None
     custo_minimo = float('inf')
     
+    global_visited_dfs: Dict[Estado, float] = {}
+
     for estado_ini, custo_ini, caminho_ini in melhores_prefixos:
         # Pilha DFS: (estado, custo, caminho)
         pilha = [(estado_ini, custo_ini, caminho_ini)]
-        visitados_dfs = set()
         
         while pilha:
             atual, c, p = pilha.pop()
             
             if c >= custo_minimo: # Poda
                 continue
+            
+            # Poda por redundância global
+            if atual in global_visited_dfs and global_visited_dfs[atual] <= c:
+                continue
+            global_visited_dfs[atual] = c
                 
             nos_expandidos += 1
             
@@ -158,7 +165,7 @@ def busca_hibrida(grafo: Grafo, limite_custo: float) -> Tuple[Optional[List[str]
                     melhor_solucao = p
                 continue
             
-            # Limite de profundidade para evitar loops infinitos ou caminhos muito longos
+            # Limite de profundidade
             if len(p) > 2 * len(grafo.obter_todos_nos()):
                 continue
 
@@ -172,9 +179,12 @@ def busca_hibrida(grafo: Grafo, limite_custo: float) -> Tuple[Optional[List[str]
                     novos_visitados.add(vizinho)
                 novo_estado = Estado(vizinho, frozenset(novos_visitados))
                 
-                if novo_estado not in visitados_dfs:
-                    visitados_dfs.add(novo_estado)
-                    pilha.append((novo_estado, novo_c, p + [vizinho]))
+                # Não checamos visited set ao empilhar, mas ao desempilhar (para garantir melhor custo)
+                # Otimização: se já temos custo melhor registrado, nem empilha
+                if novo_estado in global_visited_dfs and global_visited_dfs[novo_estado] <= novo_c:
+                     continue
+                     
+                pilha.append((novo_estado, novo_c, p + [vizinho]))
 
     if melhor_solucao:
         return melhor_solucao, custo_minimo, nos_expandidos, len(melhor_solucao)
